@@ -89,6 +89,19 @@ def test_digest_salida_invalida_falla_y_no_marca_done(tmp_path) -> None:
     assert state.last_run("digest") is None
 
 
+def test_la_evidencia_avisa_cuando_el_modelo_no_tiene_precio(tmp_path) -> None:
+    repo = mini_repo(tmp_path, "algo")
+    (repo / "cassettes").mkdir()
+    (repo / "cassettes" / "demo.jsonl").write_text(
+        '{"model": "modelo-sin-precio", "request": [], "response": '
+        '{"text": "x", "model": "modelo-sin-precio"}}\n'
+    )
+    digest = run_fleet_bot(
+        [repo], inner_provider=StubProvider(), store=tmp_path / "state.json", clock=FakeClock()
+    )
+    assert "1 repo(s) con modelo fuera de la tabla de precios" in digest.text()
+
+
 def test_el_judge_evoluciona_el_dataset_completo(tmp_path) -> None:
     dataset = EvalDataset.from_jsonl(DEFAULT_DATASET)
     stub = StubProvider()

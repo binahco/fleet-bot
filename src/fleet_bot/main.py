@@ -105,7 +105,19 @@ def make_evidence_task(repos: list[Path], out_path: Path) -> Task:
         html = metrics.render(report)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(html, encoding="utf-8")
-        return f"{report.repo_count} consumidores, ${report.total_cost_usd:.4f} acumulados"
+        # El 0 viene con su procedencia: sin ella, un costo desconocido y un modelo
+        # gratis se leen igual (ver `_cost_cell` en ci_pack.metrics).
+        unknown = report.rows_with_unknown_model
+        if unknown:
+            return (
+                f"{report.repo_count} consumidores, {report.total_cassette_calls} llamadas en cassettes, "
+                f"costo ${report.total_cost_usd:.4f} solo para los modelos conocidos "
+                f"({len(unknown)} repo(s) con modelo fuera de la tabla de precios)"
+            )
+        return (
+            f"{report.repo_count} consumidores, {report.total_cassette_calls} llamadas en cassettes, "
+            f"${report.total_cost_usd:.4f} acumulados (todos los modelos en la tabla de precios)"
+        )
 
     return Task("evidence", Schedule(every_seconds=DAILY_EVERY_SECONDS), run=run_evidence)
 

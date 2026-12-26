@@ -1,7 +1,7 @@
 # Manifest del consumidor. Contrato e inventario a la vez (ARCHITECTURE.md §2.1).
 week: 9
 name: fleet-bot
-core_version: 0.9.0
+core_version: 1.5.0
 
 reused_modules:
   - llm-client

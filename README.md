@@ -11,12 +11,17 @@ programada** la decide `bot-base`, con idempotencia de día (`.bot/state.json`).
 uv sync
 uv run fleet-bot run --repos ../commit-cli ../release-scribe ../sec-check \
     ../bench-runner ../eval-api ../ci-scribe ../llm-gateway \
-    ../fleet-bot ../content-ray ../evidence-api
-# - audit: ok — 10 repos, lints OK
-# - evidence: ok — 10 consumidores, $0.0000 acumulados
-# - digest: ok — Auditoría matutina de 10 repos de la flota: evidencia del día registrada
-#   en los 10, sin fallos de verificación pendientes. (watch: …)
+    ../fleet-bot ../content-ray ../evidence-api ../docs-gen ../core-smoke
+# - audit: ok — 12 repos, lints OK
+# - evidence: ok — 12 consumidores, 40 llamadas en cassettes, $0.0000 acumulados
+#   (todos los modelos en la tabla de precios)
+# - digest: ok — Auditoría matutina de 12 repos de la flota: evidencia del día registrada
+#   en los 12, sin fallos de verificación pendientes. (watch: …)
 ```
+
+La línea de evidencia dice de dónde sale el costo. Si algún repo tuviera su modelo
+fuera de la tabla de precios, el texto lo contaría en vez de reportar `$0.0000`
+como si el costo fuera conocido.
 
 Pasa la lista **explícita** de repos: un `..` haría lints sobre todos los proyectos
 hermanos y parece un cuelgue. El texto del digest varía (es LLM); lo garantizado por

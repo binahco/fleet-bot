@@ -10,8 +10,8 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - name: core en path editable (mismo layout local)
-      run: git clone --quiet --depth 1 --branch v0.9.0 https://github.com/binahco/llm-dev-core.git ../llm-dev-core
+      run: git clone --quiet --depth 1 --branch v1.5.0 https://github.com/binahco/llm-dev-core.git ../llm-dev-core
     - uses: astral-sh/setup-uv@v6
     - run: uv sync --frozen
-    - name: evals en verde (replay determinista, sin LLM — D4)
-      run: uv run pytest tests/test_replay.py -q
+    - name: tests y evals en verde (replay determinista, sin LLM — D4)
+      run: uv run pytest -q

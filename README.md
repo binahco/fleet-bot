@@ -16,7 +16,7 @@ uv run fleet-bot run --repos ../commit-cli ../release-scribe ../sec-check \
 # - evidence: ok — 12 consumidores, 40 llamadas en cassettes, $0.0000 acumulados
 #   (todos los modelos en la tabla de precios)
 # - digest: ok — Auditoría matutina de 12 repos de la flota: evidencia del día registrada
-#   en los 12, sin fallos de verificación pendientes. (watch: …)
+#   en los 12, sin fallos de verificación pendientes. (watch: —)
 ```
 
 La línea de evidencia dice de dónde sale el costo. Si algún repo tuviera su modelo
@@ -42,7 +42,8 @@ fleet-bot run
   └─ bot_base.run_tasks( …, store=JsonRunStore(".bot/state.json") )     → Digest
 ```
 
-El digest es el único LLM: recibe el día y los hechos (heurística) y devuelve JSON
+El digest es el único LLM: recibe el día y los hechos medidos en la corrida (sin rutas
+ni valores) y devuelve JSON
 validado (`daily-digest-v1`, `schema-validate`). La caché y el límite de ritmo
 (`cache-ratelimit`) rodean el proveedor con TTL diario — la petición idéntica del mismo
 día no vuelve a cruzar.
@@ -63,8 +64,9 @@ día no vuelve a cruzar.
 - El bot corre las tareas que tú le pasas: no hay "descubrimiento" de consumidores.
 - `Schedule` es de intervalo (86400s) o predicado de calendario: no hay expresiones
   cron completas en v1 (queda para el segundo consumidor de `bot-base`).
-- El digest describe heurística (mensaje del mantenedor), no lee los spans todavía —
-  llega con `cost-obs` (sem. 39).
+- El digest recibe los resultados de lints y evidencia; las advertencias (`watch`) las
+  arma el código y el modelo solo redacta la frase. No ejecuta tests ni mira `.env`,
+  dependencias o accesos, y no lee los spans todavía (`cost-obs`, sem. 39).
 - Sin daemon ni horario propio: el transport (cron/launchd/actions) es externo.
 
 ## Roadmap

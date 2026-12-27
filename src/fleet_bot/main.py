@@ -10,7 +10,7 @@ import yaml
 from bot_base import Digest, JsonRunStore, Schedule, Task, run_tasks
 from cache_ratelimit import CachedProvider, RateLimiter, RealClock, ThrottledProvider
 from ci_pack import metrics
-from ci_pack.lints import run_lints
+from ci_pack.lints import lint_imports, lint_inline_prompts, lint_secrets, run_lints
 from llm_client import CompletionRequest, CompletionResult, LlmClient, ReplayProvider, Span
 from llm_client.providers.opencode_cli import OpenCodeCLI
 from schema_validate import SchemaRegistry
@@ -21,6 +21,12 @@ from .models import DailyDigest
 DEFAULT_MODEL = "opencode/big-pickle"
 SCHEMA_ID = "daily-digest-v1"
 PROMPT_ID = "daily-digest-generator"
+PROMPT_VERSION = "0.2.0"
+_LINTS = (
+    (lint_imports, "import directo de un SDK de LLM"),
+    (lint_inline_prompts, "prompt escrito dentro del código"),
+    (lint_secrets, "dato sensible o secreto en claro"),
+)
 ROOT = Path(__file__).resolve().parents[2]
 PROMPT_DIR = ROOT / "prompts"
 DEFAULT_PROMPT = PROMPT_DIR / "daily-digest-generator.md"
@@ -122,16 +128,44 @@ def make_evidence_task(repos: list[Path], out_path: Path) -> Task:
     return Task("evidence", Schedule(every_seconds=DAILY_EVERY_SECONDS), run=run_evidence)
 
 
-def make_digest_task(client: LlmClient, n_repos: int) -> Task:
+def day_facts(repos: list[Path]) -> tuple[str, list[str]]:
+    """(hechos para el modelo, advertencias) a partir de lo que la corrida puede medir.
+
+    Las advertencias salen de aquí y no del modelo. Los hechos cruzan a un proveedor
+    externo: llevan nombre de repo, tipo y cuenta, nunca rutas ni valores.
+    """
+    paths = [Path(r) for r in repos]
+    alerts: list[str] = []
+    for repo in paths:
+        for lint, label in _LINTS:
+            found = len(lint([repo]).violations)
+            if found:
+                alerts.append(f"{repo.resolve().name}: {found} × {label}")
+    report = metrics.collect(paths)
+    without_eval = report.prompt_count - report.prompts_with_eval
+    if without_eval:
+        alerts.append(f"{without_eval} prompt(s) sin dataset de evaluación")
+    if report.rows_with_unknown_model:
+        alerts.append(f"{len(report.rows_with_unknown_model)} repo(s) con un modelo sin precio conocido")
+    facts = [
+        f"Repos revisados por los lints: {len(paths)}.",
+        f"Prompts con dataset de evaluación: {report.prompts_with_eval} de {report.prompt_count}.",
+        f"Llamadas grabadas en cassettes: {report.total_cassette_calls}.",
+        "Problemas encontrados: " + ("; ".join(alerts) if alerts else "ninguno") + ".",
+        "No se ejecutaron tests ni se revisaron dependencias, accesos ni archivos .env.",
+    ]
+    return " ".join(facts), alerts
+
+
+def make_digest_task(client: LlmClient, repos: list[Path]) -> Task:
     def run_digest() -> str:
+        # Se miden aquí: en un reintento, audit y evidence pueden venir saltadas.
+        facts, alerts = day_facts(repos)
         result = client.complete(
             CompletionRequest(
                 prompt_id=PROMPT_ID,
-                prompt_version="0.1.0",
-                variables={
-                    "date": date.today().isoformat(),
-                    "facts": f"{n_repos} repos de la flota · audit + evidencia del día",
-                },
+                prompt_version=PROMPT_VERSION,
+                variables={"date": date.today().isoformat(), "facts": facts},
                 model_alias="fast",
                 response_schema=SCHEMA_ID,
                 tags=["fleet-bot", "week-9"],
@@ -139,8 +173,7 @@ def make_digest_task(client: LlmClient, n_repos: int) -> Task:
         )
         if not result.validation.ok:
             raise RuntimeError("; ".join(result.validation.errors))
-        parsed = result.parsed
-        return f"{parsed.summary} (watch: {', '.join(parsed.watch) or '—'})"
+        return f"{result.parsed.summary} (watch: {'; '.join(alerts) or '—'})"
 
     return Task("digest", Schedule(every_seconds=DAILY_EVERY_SECONDS), run=run_digest)
 
@@ -159,7 +192,7 @@ def run_fleet_bot(
     tasks = [
         make_audit_task(repos),
         make_evidence_task(repos, out_path),
-        make_digest_task(built["client"], len(repos)),
+        make_digest_task(built["client"], repos),
     ]
     return run_tasks(tasks, store=store_obj, clock=clock)
 
